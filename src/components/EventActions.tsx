@@ -123,7 +123,7 @@ export default function EventActions() {
           {/* Doodads */}
           <form onSubmit={handleManualExpense} className="flex gap-2 p-3 bg-red-50 rounded-lg border border-red-100">
             <input 
-              type="number" 
+              type="number" inputMode="numeric" pattern="[0-9]*" 
               value={manualExpense}
               onChange={(e) => setManualExpense(e.target.value)}
               placeholder="Gasto Doodad / Evento ($)" 

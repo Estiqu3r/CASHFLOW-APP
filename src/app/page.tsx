@@ -8,7 +8,7 @@ import DealsPanel from '@/components/DealsPanel';
 import FastTrackPanel from '@/components/FastTrackBoard';
 
 export default function Home() {
-  const { state, isFinancialFreedom, switchToFastTrack, resetGame } = useGame();
+  const { state, isFinancialFreedom, switchToFastTrack, resetGame, undo, canUndo } = useGame();
 
   if (!state) {
     return <ProfessionSelector />;
@@ -26,12 +26,21 @@ export default function Home() {
               Fase: {state.currentTrack === 'RAT_RACE' ? 'Carrera de Ratas' : 'Vía Rápida'}
             </p>
           </div>
-          <button 
-            onClick={resetGame}
-            className="px-4 py-2 bg-red-100 text-red-600 rounded-lg hover:bg-red-200 transition-colors font-medium text-sm"
-          >
-            Abandonar Partida
-          </button>
+          <div className="flex gap-2">
+            <button
+              onClick={undo}
+              disabled={!canUndo}
+              className="px-4 py-2 bg-slate-100 text-slate-600 rounded-lg hover:bg-slate-200 transition-colors font-medium text-sm disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              ↩ Deshacer
+            </button>
+            <button 
+              onClick={resetGame}
+              className="px-4 py-2 bg-red-100 text-red-600 rounded-lg hover:bg-red-200 transition-colors font-medium text-sm"
+            >
+              Abandonar Partida
+            </button>
+          </div>
         </div>
 
         {/* Fase: Carrera de Ratas */}

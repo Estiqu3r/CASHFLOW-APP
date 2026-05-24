@@ -30,6 +30,8 @@ interface GameContextType {
   buyDream: (cost: number) => void;
   triggerFastTrackEvent: (event: 'taxAudit' | 'lawsuit' | 'divorce') => void;
   resetGame: () => void;
+  undo: () => void;
+  canUndo: boolean;
 }
 
 const GameContext = createContext<GameContextType | undefined>(undefined);
@@ -79,6 +81,7 @@ const sanitizeState = (parsed: any): GameState => {
 
 export const GameProvider = ({ children }: { children: ReactNode }) => {
   const [state, setState] = useState<GameState | null>(null);
+  const [undoStack, setUndoStack] = useState<GameState[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
@@ -128,6 +131,17 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
 
   // ─── RAT RACE ACTIONS ────────────────────────────────────────────
 
+  // Wrapper que guarda el estado anterior en el undoStack (máx 10)
+  const setStateWithUndo = (updater: (prev: GameState | null) => GameState | null) => {
+    setState(prev => {
+      const next = updater(prev);
+      if (next !== prev && prev !== null) {
+        setUndoStack(stack => [...stack.slice(-9), prev]);
+      }
+      return next;
+    });
+  };
+
   const startGame = (profession: Profession) => {
     const initialExpensesSum = Object.values(profession.initialExpenses).reduce((a, b) => a + (Number(b) || 0), 0);
     const initialCashflow = profession.startingSalary - initialExpensesSum;
@@ -164,10 +178,10 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const updateCash = (amount: number) =>
-    setState(prev => prev ? { ...prev, cashInHand: prev.cashInHand + amount } : prev);
+    setStateWithUndo(prev => prev ? { ...prev, cashInHand: prev.cashInHand + amount } : prev);
 
   const addChild = () => {
-    setState(prev => {
+    setStateWithUndo(prev => {
       if (!prev || prev.currentTrack !== 'RAT_RACE' || prev.ratRace.childrenCount >= 3 || !prev.profession) return prev;
       const newCount = prev.ratRace.childrenCount + 1;
       return {
@@ -178,7 +192,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const removeChild = () => {
-    setState(prev => {
+    setStateWithUndo(prev => {
       if (!prev || prev.currentTrack !== 'RAT_RACE' || prev.ratRace.childrenCount <= 0 || !prev.profession) return prev;
       const newCount = prev.ratRace.childrenCount - 1;
       return {
@@ -189,7 +203,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const takeBankLoan = (amount: number) => {
-    setState(prev => {
+    setStateWithUndo(prev => {
       if (!prev || prev.currentTrack !== 'RAT_RACE') return prev;
       const safeAmount = Math.floor(amount / 1000) * 1000; // múltiplos de $1,000
       if (safeAmount <= 0) return prev;
@@ -206,7 +220,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const payDebt = (liabilityType: keyof Liabilities, amount: number) => {
-    setState(prev => {
+    setStateWithUndo(prev => {
       if (!prev || prev.currentTrack !== 'RAT_RACE') return prev;
       const currentDebt = Number(prev.ratRace.liabilities[liabilityType]) || 0;
 
@@ -251,7 +265,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const buyAsset = (downPayment: number, liability: number, cashflow: number, type: 'realEstate' | 'business' | 'dividends') => {
-    setState(prev => {
+    setStateWithUndo(prev => {
       if (!prev || prev.currentTrack !== 'RAT_RACE' || prev.cashInHand < downPayment) return prev;
       const liabilityKey = type === 'realEstate' ? 'realEstateDebt' : type === 'business' ? 'businessDebt' : null;
       return {
@@ -269,7 +283,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const sellAsset = (cashReceived: number, liabilityCleared: number, cashflowLost: number, type: 'realEstate' | 'business' | 'dividends') => {
-    setState(prev => {
+    setStateWithUndo(prev => {
       if (!prev || prev.currentTrack !== 'RAT_RACE') return prev;
       const liabilityKey = type === 'realEstate' ? 'realEstateDebt' : type === 'business' ? 'businessDebt' : null;
       return {
@@ -287,7 +301,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const buyStock = (symbol: string, shares: number, costPerShare: number, monthlyDividend: number) => {
-    setState(prev => {
+    setStateWithUndo(prev => {
       if (!prev || prev.currentTrack !== 'RAT_RACE') return prev;
       const totalCost = shares * costPerShare;
       if (prev.cashInHand < totalCost) { alert('No tienes suficiente efectivo.'); return prev; }
@@ -305,7 +319,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const sellStock = (stockIndex: number, sellPricePerShare: number) => {
-    setState(prev => {
+    setStateWithUndo(prev => {
       if (!prev || prev.currentTrack !== 'RAT_RACE') return prev;
       const stocks = prev.ratRace.stocks || [];
       const position = stocks[stockIndex];
@@ -326,7 +340,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const updateStockShares = (stockIndex: number, newShares: number) => {
-    setState(prev => {
+    setStateWithUndo(prev => {
       if (!prev || prev.currentTrack !== 'RAT_RACE') return prev;
       const stocks = [...(prev.ratRace.stocks || [])];
       if (!stocks[stockIndex]) return prev;
@@ -349,7 +363,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const triggerDownsized = () => {
-    setState(prev => {
+    setStateWithUndo(prev => {
       if (!prev || prev.currentTrack !== 'RAT_RACE') return prev;
       return { ...prev, cashInHand: prev.cashInHand - totalExpenses };
     });
@@ -358,7 +372,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
   const switchToFastTrack = () => {
     if (!isFinancialFreedom) return;
     const cashflowDayIncome = passiveIncome * 100;
-    setState(prev => prev ? {
+    setStateWithUndo(prev => prev ? {
       ...prev,
       currentTrack: 'FAST_TRACK',
       fastTrack: {
@@ -373,14 +387,14 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
   // ─── FAST TRACK ACTIONS ──────────────────────────────────────────
 
   const collectCashflowDay = () => {
-    setState(prev => {
+    setStateWithUndo(prev => {
       if (!prev || prev.currentTrack !== 'FAST_TRACK') return prev;
       return { ...prev, cashInHand: prev.cashInHand + prev.fastTrack.cashflowDayIncome };
     });
   };
 
   const buyFastTrackBusiness = (name: string, cost: number, monthlyCashflow: number) => {
-    setState(prev => {
+    setStateWithUndo(prev => {
       if (!prev || prev.currentTrack !== 'FAST_TRACK') return prev;
       if (prev.cashInHand < cost) {
         alert('No tienes suficiente efectivo para este negocio.');
@@ -399,7 +413,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const buyDream = (cost: number) => {
-    setState(prev => {
+    setStateWithUndo(prev => {
       if (!prev || prev.currentTrack !== 'FAST_TRACK') return prev;
       if (prev.cashInHand < cost) {
         alert('No tienes suficiente efectivo para comprar tu Sueño.');
@@ -414,7 +428,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const triggerFastTrackEvent = (event: 'taxAudit' | 'lawsuit' | 'divorce') => {
-    setState(prev => {
+    setStateWithUndo(prev => {
       if (!prev || prev.currentTrack !== 'FAST_TRACK') return prev;
       if (event === 'divorce') return { ...prev, cashInHand: 0 };
       if (event === 'taxAudit' || event === 'lawsuit') return { ...prev, cashInHand: Math.floor(prev.cashInHand / 2) };
@@ -422,7 +436,18 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
     });
   };
 
-  const resetGame = () => setState(null);
+  const undo = () => {
+    setUndoStack(stack => {
+      if (stack.length === 0) return stack;
+      const prev = stack[stack.length - 1];
+      setState(prev);
+      return stack.slice(0, -1);
+    });
+  };
+
+  const canUndo = undoStack.length > 0;
+
+  const resetGame = () => { setState(null); setUndoStack([]); };
 
   if (!isLoaded) return null;
 
@@ -435,7 +460,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
       triggerDownsized, switchToFastTrack,
       buyStock, sellStock, updateStockShares,
       collectCashflowDay, buyFastTrackBusiness, buyDream, triggerFastTrackEvent,
-      resetGame,
+      resetGame, undo, canUndo,
     }}>
       {children}
     </GameContext.Provider>

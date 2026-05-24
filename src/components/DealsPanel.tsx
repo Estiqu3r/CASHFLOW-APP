@@ -96,14 +96,14 @@ export default function DealsPanel() {
                   onChange={(e) => setBuySymbol(e.target.value)}
                   className="w-full p-2 border rounded text-sm text-slate-700" />
                 <div className="flex gap-2">
-                  <input type="number" required placeholder="Nº Acciones" value={buyShares}
+                  <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Nº Acciones" value={buyShares}
                     onChange={(e) => setBuyShares(e.target.value)}
                     className="w-1/2 p-2 border rounded text-sm text-slate-700" />
-                  <input type="number" required placeholder="Costo/Acción ($)" value={buyPricePerShare}
+                  <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Costo/Acción ($)" value={buyPricePerShare}
                     onChange={(e) => setBuyPricePerShare(e.target.value)}
                     className="w-1/2 p-2 border rounded text-sm text-slate-700" />
                 </div>
-                <input type="number" required placeholder="Dividendo mensual total ($)" value={buyDividend}
+                <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Dividendo mensual total ($)" value={buyDividend}
                   onChange={(e) => setBuyDividend(e.target.value)}
                   className="w-full p-2 border rounded text-sm text-slate-700" />
                 {buyShares && buyPricePerShare && (
@@ -114,13 +114,13 @@ export default function DealsPanel() {
               </>
             ) : (
               <>
-                <input type="number" required placeholder="Costo / Pago Inicial ($)" value={buyDownPayment}
+                <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Costo / Pago Inicial ($)" value={buyDownPayment}
                   onChange={(e) => setBuyDownPayment(e.target.value)}
                   className="w-full p-2 border rounded text-sm text-slate-700" />
-                <input type="number" required placeholder="Hipoteca / Deuda a asumir ($)" value={buyLiability}
+                <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Hipoteca / Deuda a asumir ($)" value={buyLiability}
                   onChange={(e) => setBuyLiability(e.target.value)}
                   className="w-full p-2 border rounded text-sm text-slate-700" />
-                <input type="number" required placeholder="Flujo de Efectivo Mensual (+ $)" value={buyCashflow}
+                <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Flujo de Efectivo Mensual (+ $)" value={buyCashflow}
                   onChange={(e) => setBuyCashflow(e.target.value)}
                   className="w-full p-2 border rounded text-sm text-slate-700" />
               </>
@@ -143,13 +143,13 @@ export default function DealsPanel() {
               <option value="realEstate">Bienes Raíces</option>
               <option value="business">Negocio</option>
             </select>
-            <input type="number" required placeholder="Efectivo Recibido en Venta ($)" value={sellCashReceived}
+            <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Efectivo Recibido en Venta ($)" value={sellCashReceived}
               onChange={(e) => setSellCashReceived(e.target.value)}
               className="w-full p-2 border rounded text-sm text-slate-700" />
-            <input type="number" required placeholder="Hipoteca Liquidada ($)" value={sellLiabilityCleared}
+            <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Hipoteca Liquidada ($)" value={sellLiabilityCleared}
               onChange={(e) => setSellLiabilityCleared(e.target.value)}
               className="w-full p-2 border rounded text-sm text-slate-700" />
-            <input type="number" required placeholder="Flujo de Efectivo Perdido (- $)" value={sellCashflowLost}
+            <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Flujo de Efectivo Perdido (- $)" value={sellCashflowLost}
               onChange={(e) => setSellCashflowLost(e.target.value)}
               className="w-full p-2 border rounded text-sm text-slate-700" />
             <button type="submit" className="w-full bg-orange-500 text-white py-2 rounded font-medium hover:bg-orange-600">
@@ -217,7 +217,7 @@ export default function DealsPanel() {
                   </option>
                 ))}
               </select>
-              <input type="number" required placeholder="Precio de Venta por Acción ($)" value={sellPricePerShare}
+              <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Precio de Venta por Acción ($)" value={sellPricePerShare}
                 onChange={(e) => setSellPricePerShare(e.target.value)}
                 className="w-full p-2 border rounded text-sm text-slate-700" />
               {sellPricePerShare && stocks[selectedStockIndex] && (
@@ -256,7 +256,7 @@ export default function DealsPanel() {
                   Cantidad actual: <span className="font-semibold">{stocks[selectedStockIndex].shares.toLocaleString()}</span>
                 </p>
               )}
-              <input type="number" required min="0" placeholder="Nueva cantidad de acciones" value={editShares}
+              <input type="number" inputMode="numeric" pattern="[0-9]*" required min="0" placeholder="Nueva cantidad de acciones" value={editShares}
                 onChange={(e) => setEditShares(e.target.value)}
                 className="w-full p-2 border rounded text-sm text-slate-700" />
               <p className="text-xs text-slate-400">* Si ingresas 0, se elimina la posición.</p>

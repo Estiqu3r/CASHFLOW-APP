@@ -1,0 +1,290 @@
+[
+  {
+    "name": "Médico",
+    "startingSalary": 13200,
+    "startingSavings": 400,
+    "perChildExpense": 640,
+    "initialExpenses": {
+      "taxes": 3420,
+      "homeMortgage": 1900,
+      "schoolLoan": 750,
+      "carLoan": 380,
+      "creditCard": 270,
+      "retailPayment": 50,
+      "otherExpenses": 2880,
+      "childExpenses": 0,
+      "bankLoanInterest": 0
+    },
+    "initialLiabilities": {
+      "homeMortgage": 202000,
+      "schoolLoan": 150000,
+      "carLoan": 19000,
+      "creditCard": 9000,
+      "retailDebt": 1000
+    }
+  },
+  {
+    "name": "Conserje",
+    "startingSalary": 1600,
+    "startingSavings": 560,
+    "perChildExpense": 70,
+    "initialExpenses": {
+      "taxes": 280,
+      "homeMortgage": 200,
+      "schoolLoan": 0,
+      "carLoan": 60,
+      "creditCard": 60,
+      "retailPayment": 50,
+      "otherExpenses": 300,
+      "childExpenses": 0,
+      "bankLoanInterest": 0
+    },
+    "initialLiabilities": {
+      "homeMortgage": 20000,
+      "schoolLoan": 0,
+      "carLoan": 4000,
+      "creditCard": 2000,
+      "retailDebt": 1000
+    }
+  },
+  {
+    "name": "Secretaria",
+    "startingSalary": 2500,
+    "startingSavings": 710,
+    "perChildExpense": 140,
+    "initialExpenses": {
+      "taxes": 460,
+      "homeMortgage": 400,
+      "schoolLoan": 0,
+      "carLoan": 80,
+      "creditCard": 60,
+      "retailPayment": 50,
+      "otherExpenses": 570,
+      "childExpenses": 0,
+      "bankLoanInterest": 0
+    },
+    "initialLiabilities": {
+      "homeMortgage": 38000,
+      "schoolLoan": 0,
+      "carLoan": 4000,
+      "creditCard": 2000,
+      "retailDebt": 1000
+    }
+  },
+  {
+    "name": "Oficial de Policía",
+    "startingSalary": 3000,
+    "startingSavings": 520,
+    "perChildExpense": 160,
+    "initialExpenses": {
+      "taxes": 580,
+      "homeMortgage": 400,
+      "schoolLoan": 0,
+      "carLoan": 100,
+      "creditCard": 60,
+      "retailPayment": 50,
+      "otherExpenses": 690,
+      "childExpenses": 0,
+      "bankLoanInterest": 0
+    },
+    "initialLiabilities": {
+      "homeMortgage": 46000,
+      "schoolLoan": 0,
+      "carLoan": 5000,
+      "creditCard": 2000,
+      "retailDebt": 1000
+    }
+  },
+  {
+    "name": "Enfermera",
+    "startingSalary": 3100,
+    "startingSavings": 480,
+    "perChildExpense": 170,
+    "initialExpenses": {
+      "taxes": 600,
+      "homeMortgage": 400,
+      "schoolLoan": 30,
+      "carLoan": 100,
+      "creditCard": 90,
+      "retailPayment": 50,
+      "otherExpenses": 710,
+      "childExpenses": 0,
+      "bankLoanInterest": 0
+    },
+    "initialLiabilities": {
+      "homeMortgage": 47000,
+      "schoolLoan": 6000,
+      "carLoan": 5000,
+      "creditCard": 3000,
+      "retailDebt": 1000
+    }
+  },
+  {
+    "name": "Mecánico",
+    "startingSalary": 2000,
+    "startingSavings": 670,
+    "perChildExpense": 110,
+    "initialExpenses": {
+      "taxes": 360,
+      "homeMortgage": 300,
+      "schoolLoan": 0,
+      "carLoan": 60,
+      "creditCard": 60,
+      "retailPayment": 50,
+      "otherExpenses": 450,
+      "childExpenses": 0,
+      "bankLoanInterest": 0
+    },
+    "initialLiabilities": {
+      "homeMortgage": 31000,
+      "schoolLoan": 0,
+      "carLoan": 3000,
+      "creditCard": 2000,
+      "retailDebt": 1000
+    }
+  },
+  {
+    "name": "Abogado",
+    "startingSalary": 7500,
+    "startingSavings": 400,
+    "perChildExpense": 380,
+    "initialExpenses": {
+      "taxes": 1830,
+      "homeMortgage": 1100,
+      "schoolLoan": 390,
+      "carLoan": 220,
+      "creditCard": 180,
+      "retailPayment": 50,
+      "otherExpenses": 1650,
+      "childExpenses": 0,
+      "bankLoanInterest": 0
+    },
+    "initialLiabilities": {
+      "homeMortgage": 115000,
+      "schoolLoan": 78000,
+      "carLoan": 11000,
+      "creditCard": 6000,
+      "retailDebt": 1000
+    }
+  },
+  {
+    "name": "Conductor de Camión",
+    "startingSalary": 2500,
+    "startingSavings": 750,
+    "perChildExpense": 140,
+    "initialExpenses": {
+      "taxes": 460,
+      "homeMortgage": 400,
+      "schoolLoan": 0,
+      "carLoan": 80,
+      "creditCard": 60,
+      "retailPayment": 50,
+      "otherExpenses": 760,
+      "childExpenses": 0,
+      "bankLoanInterest": 0
+    },
+    "initialLiabilities": {
+      "homeMortgage": 38000,
+      "schoolLoan": 0,
+      "carLoan": 4000,
+      "creditCard": 2000,
+      "retailDebt": 1000
+    }
+  },
+  {
+    "name": "Profesor",
+    "startingSalary": 3300,
+    "startingSavings": 400,
+    "perChildExpense": 180,
+    "initialExpenses": {
+      "taxes": 630,
+      "homeMortgage": 500,
+      "schoolLoan": 60,
+      "carLoan": 100,
+      "creditCard": 90,
+      "retailPayment": 50,
+      "otherExpenses": 760,
+      "childExpenses": 0,
+      "bankLoanInterest": 0
+    },
+    "initialLiabilities": {
+      "homeMortgage": 50000,
+      "schoolLoan": 12000,
+      "carLoan": 5000,
+      "creditCard": 3000,
+      "retailDebt": 1000
+    }
+  },
+  {
+    "name": "Gerente",
+    "startingSalary": 4600,
+    "startingSavings": 400,
+    "perChildExpense": 240,
+    "initialExpenses": {
+      "taxes": 910,
+      "homeMortgage": 700,
+      "schoolLoan": 60,
+      "carLoan": 120,
+      "creditCard": 90,
+      "retailPayment": 50,
+      "otherExpenses": 1000,
+      "childExpenses": 0,
+      "bankLoanInterest": 0
+    },
+    "initialLiabilities": {
+      "homeMortgage": 75000,
+      "schoolLoan": 12000,
+      "carLoan": 6000,
+      "creditCard": 3000,
+      "retailDebt": 1000
+    }
+  },
+  {
+    "name": "Ingeniero",
+    "startingSalary": 4900,
+    "startingSavings": 400,
+    "perChildExpense": 250,
+    "initialExpenses": {
+      "taxes": 1050,
+      "homeMortgage": 700,
+      "schoolLoan": 60,
+      "carLoan": 140,
+      "creditCard": 120,
+      "retailPayment": 50,
+      "otherExpenses": 1090,
+      "childExpenses": 0,
+      "bankLoanInterest": 0
+    },
+    "initialLiabilities": {
+      "homeMortgage": 75000,
+      "schoolLoan": 12000,
+      "carLoan": 7000,
+      "creditCard": 4000,
+      "retailDebt": 1000
+    }
+  },
+  {
+    "name": "Piloto de Aerolínea",
+    "startingSalary": 9500,
+    "startingSavings": 400,
+    "perChildExpense": 480,
+    "initialExpenses": {
+      "taxes": 2350,
+      "homeMortgage": 1330,
+      "schoolLoan": 0,
+      "carLoan": 300,
+      "creditCard": 660,
+      "retailPayment": 50,
+      "otherExpenses": 2210,
+      "childExpenses": 0,
+      "bankLoanInterest": 0
+    },
+    "initialLiabilities": {
+      "homeMortgage": 143000,
+      "schoolLoan": 0,
+      "carLoan": 15000,
+      "creditCard": 22000,
+      "retailDebt": 1000
+    }
+  }
+]

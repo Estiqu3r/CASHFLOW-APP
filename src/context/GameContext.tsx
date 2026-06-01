@@ -3,6 +3,31 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { GameState, Profession, Liabilities, Expenses, StockPosition } from '../lib/types';
 
+export interface Movement {
+  id: string;
+  timestamp: number;
+  description: string;
+  amount: number;
+  cashAfter: number;
+}
+
+export interface AdjustPatch {
+  cashInHand: number;
+  salary: number;
+  interest: number;
+  dividends: number;
+  realEstate: number;
+  business: number;
+  taxes: number;
+  homeMortgage: number;
+  schoolLoan: number;
+  carLoan: number;
+  creditCard: number;
+  retailPayment: number;
+  otherExpenses: number;
+  bankLoanInterest: number;
+}
+
 interface GameContextType {
   state: GameState | null;
   totalIncome: number;
@@ -10,8 +35,9 @@ interface GameContextType {
   monthlyCashflow: number;
   isFinancialFreedom: boolean;
   isWinner: boolean;
+  movements: Movement[];
   startGame: (profession: Profession) => void;
-  updateCash: (amount: number) => void;
+  updateCash: (amount: number, description?: string) => void;
   addChild: () => void;
   removeChild: () => void;
   takeBankLoan: (amount: number) => void;
@@ -20,11 +46,9 @@ interface GameContextType {
   sellAsset: (cashReceived: number, liabilityCleared: number, cashflowLost: number, type: 'realEstate' | 'business' | 'dividends') => void;
   triggerDownsized: () => void;
   switchToFastTrack: () => void;
-  // Stocks
   buyStock: (symbol: string, shares: number, costPerShare: number, monthlyDividend: number) => void;
   sellStock: (stockIndex: number, sellPricePerShare: number) => void;
   updateStockShares: (stockIndex: number, newShares: number) => void;
-  // Fast Track
   collectCashflowDay: () => void;
   buyFastTrackBusiness: (name: string, cost: number, monthlyCashflow: number) => void;
   buyDream: (cost: number) => void;
@@ -32,6 +56,8 @@ interface GameContextType {
   resetGame: () => void;
   undo: () => void;
   canUndo: boolean;
+  payCharity: () => void;
+  adjustState: (patch: AdjustPatch) => void;
 }
 
 const GameContext = createContext<GameContextType | undefined>(undefined);
@@ -47,7 +73,6 @@ const liabilityToExpenseMap: Record<keyof Liabilities, keyof Expenses | null> = 
   businessDebt: null,
 };
 
-// Sanitiza un objeto reemplazando NaN/null/undefined por 0
 const sanitizeNumbers = (obj: Record<string, any>): Record<string, any> => {
   const result: Record<string, any> = {};
   for (const key in obj) {
@@ -62,7 +87,6 @@ const sanitizeState = (parsed: any): GameState => {
     parsed.ratRace.liabilities = sanitizeNumbers(parsed.ratRace.liabilities ?? {});
     parsed.ratRace.expenses = sanitizeNumbers(parsed.ratRace.expenses ?? {});
     parsed.ratRace.income = sanitizeNumbers(parsed.ratRace.income ?? {});
-    // Garantizar bankLoan siempre presente
     parsed.ratRace.liabilities.bankLoan = parsed.ratRace.liabilities.bankLoan ?? 0;
     parsed.ratRace.liabilities.realEstateDebt = parsed.ratRace.liabilities.realEstateDebt ?? 0;
     parsed.ratRace.liabilities.businessDebt = parsed.ratRace.liabilities.businessDebt ?? 0;
@@ -79,30 +103,43 @@ const sanitizeState = (parsed: any): GameState => {
   return parsed as GameState;
 };
 
+const mkId = () => Math.random().toString(36).slice(2);
+
 export const GameProvider = ({ children }: { children: ReactNode }) => {
   const [state, setState] = useState<GameState | null>(null);
   const [undoStack, setUndoStack] = useState<GameState[]>([]);
+  const [movements, setMovements] = useState<Movement[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
 
+  // ─── PERSISTENCIA ────────────────────────────────────────────────
   useEffect(() => {
-    const savedState = localStorage.getItem('cashflowGameState');
-    if (savedState) {
-      try {
-        const parsed = JSON.parse(savedState);
-        setState(sanitizeState(parsed));
-      } catch {
-        localStorage.removeItem('cashflowGameState');
-      }
+    try {
+      const savedState = localStorage.getItem('cashflowGameState');
+      const savedMovements = localStorage.getItem('cashflowMovements');
+      if (savedState) setState(sanitizeState(JSON.parse(savedState)));
+      if (savedMovements) setMovements(JSON.parse(savedMovements));
+    } catch {
+      localStorage.removeItem('cashflowGameState');
+      localStorage.removeItem('cashflowMovements');
     }
     setIsLoaded(true);
   }, []);
 
   useEffect(() => {
-    if (isLoaded) {
-      if (state) localStorage.setItem('cashflowGameState', JSON.stringify(state));
-      else localStorage.removeItem('cashflowGameState');
+    if (!isLoaded) return;
+    if (state) {
+      localStorage.setItem('cashflowGameState', JSON.stringify(state));
+    } else {
+      localStorage.removeItem('cashflowGameState');
+      localStorage.removeItem('cashflowMovements');
     }
   }, [state, isLoaded]);
+
+  useEffect(() => {
+    if (isLoaded && movements.length > 0) {
+      localStorage.setItem('cashflowMovements', JSON.stringify(movements.slice(-100)));
+    }
+  }, [movements, isLoaded]);
 
   // Cálculos dinámicos
   const totalIncome = state?.currentTrack === 'RAT_RACE'
@@ -129,24 +166,39 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
       (state.fastTrack.cashflowDayIncome >= state.fastTrack.targetIncome)
     : false;
 
-  // ─── RAT RACE ACTIONS ────────────────────────────────────────────
+  // ─── CENTRALIZACIÓN DE LA ACTUALIZACIÓN DE ESTADO ────────────────
 
-  // Wrapper que guarda el estado anterior en el undoStack (máx 10)
-  const setStateWithUndo = (updater: (prev: GameState | null) => GameState | null) => {
-    setState(prev => {
-      const next = updater(prev);
-      if (next !== prev && prev !== null) {
-        setUndoStack(stack => [...stack.slice(-9), prev]);
-      }
-      return next;
-    });
+  // HELPER: Actualiza atómicamente el estado, el historial de undo y los movimientos
+  const commitAction = (nextState: GameState, description?: string, amount?: number) => {
+    if (!state) return;
+
+    // 1. Guardar el estado actual en el historial de Deshacer (máx 10)
+    setUndoStack(prev => [...prev.slice(-9), state]);
+
+    // 2. Aplicar el nuevo estado calculado
+    setState(nextState);
+
+    // 3. Registrar el movimiento en paralelo si corresponde
+    if (description && amount !== undefined) {
+      setMovements(prev => [{
+        id: mkId(),
+        timestamp: Date.now(),
+        description,
+        amount,
+        cashAfter: nextState.cashInHand,
+      }, ...prev].slice(0, 100));
+    }
   };
+
+  // ─── RAT RACE ACTIONS ────────────────────────────────────────────
 
   const startGame = (profession: Profession) => {
     const initialExpensesSum = Object.values(profession.initialExpenses).reduce((a, b) => a + (Number(b) || 0), 0);
     const initialCashflow = profession.startingSalary - initialExpensesSum;
     const startingCash = (Number(profession.startingSavings) || 0) + initialCashflow;
-
+    
+    setMovements([]);
+    setUndoStack([]);
     setState({
       currentTrack: 'RAT_RACE',
       profession,
@@ -177,290 +229,351 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
     });
   };
 
-  const updateCash = (amount: number) =>
-    setStateWithUndo(prev => prev ? { ...prev, cashInHand: prev.cashInHand + amount } : prev);
+  const updateCash = (amount: number, description = amount >= 0 ? 'Ingreso manual' : 'Gasto manual') => {
+    if (!state) return;
+    const newCash = state.cashInHand + amount;
+    commitAction({ ...state, cashInHand: newCash }, description, amount);
+  };
 
   const addChild = () => {
-    setStateWithUndo(prev => {
-      if (!prev || prev.currentTrack !== 'RAT_RACE' || prev.ratRace.childrenCount >= 3 || !prev.profession) return prev;
-      const newCount = prev.ratRace.childrenCount + 1;
-      return {
-        ...prev,
-        ratRace: { ...prev.ratRace, childrenCount: newCount, expenses: { ...prev.ratRace.expenses, childExpenses: newCount * prev.profession.perChildExpense } },
-      };
-    });
+    if (!state || state.currentTrack !== 'RAT_RACE' || state.ratRace.childrenCount >= 3 || !state.profession) return;
+    const newCount = state.ratRace.childrenCount + 1;
+    commitAction({
+      ...state,
+      ratRace: { 
+        ...state.ratRace, 
+        childrenCount: newCount, 
+        expenses: { ...state.ratRace.expenses, childExpenses: newCount * state.profession.perChildExpense } 
+      },
+    }, `Nuevo hijo (${newCount})`, 0);
   };
 
   const removeChild = () => {
-    setStateWithUndo(prev => {
-      if (!prev || prev.currentTrack !== 'RAT_RACE' || prev.ratRace.childrenCount <= 0 || !prev.profession) return prev;
-      const newCount = prev.ratRace.childrenCount - 1;
-      return {
-        ...prev,
-        ratRace: { ...prev.ratRace, childrenCount: newCount, expenses: { ...prev.ratRace.expenses, childExpenses: newCount * prev.profession.perChildExpense } },
-      };
-    });
+    if (!state || state.currentTrack !== 'RAT_RACE' || state.ratRace.childrenCount <= 0 || !state.profession) return;
+    const newCount = state.ratRace.childrenCount - 1;
+    commitAction({
+      ...state,
+      ratRace: { 
+        ...state.ratRace, 
+        childrenCount: newCount, 
+        expenses: { ...state.ratRace.expenses, childExpenses: newCount * state.profession.perChildExpense } 
+      },
+    }, `Hijo eliminado (${newCount} restantes)`, 0);
   };
 
   const takeBankLoan = (amount: number) => {
-    setStateWithUndo(prev => {
-      if (!prev || prev.currentTrack !== 'RAT_RACE') return prev;
-      const safeAmount = Math.floor(amount / 1000) * 1000; // múltiplos de $1,000
-      if (safeAmount <= 0) return prev;
-      return {
-        ...prev,
-        cashInHand: prev.cashInHand + safeAmount,
-        ratRace: {
-          ...prev.ratRace,
-          liabilities: { ...prev.ratRace.liabilities, bankLoan: (prev.ratRace.liabilities.bankLoan || 0) + safeAmount },
-          expenses: { ...prev.ratRace.expenses, bankLoanInterest: (prev.ratRace.expenses.bankLoanInterest || 0) + (safeAmount * 0.1) },
-        },
-      };
-    });
+    if (!state || state.currentTrack !== 'RAT_RACE') return;
+    const safeAmount = Math.floor(amount / 1000) * 1000;
+    if (safeAmount <= 0) return;
+    
+    const newCash = state.cashInHand + safeAmount;
+    commitAction({
+      ...state,
+      cashInHand: newCash,
+      ratRace: {
+        ...state.ratRace,
+        liabilities: { ...state.ratRace.liabilities, bankLoan: (state.ratRace.liabilities.bankLoan || 0) + safeAmount },
+        expenses: { ...state.ratRace.expenses, bankLoanInterest: (state.ratRace.expenses.bankLoanInterest || 0) + (safeAmount * 0.1) },
+      },
+    }, `Préstamo bancario +$${safeAmount.toLocaleString()}`, safeAmount);
   };
 
   const payDebt = (liabilityType: keyof Liabilities, amount: number) => {
-    setStateWithUndo(prev => {
-      if (!prev || prev.currentTrack !== 'RAT_RACE') return prev;
-      const currentDebt = Number(prev.ratRace.liabilities[liabilityType]) || 0;
+    if (!state || state.currentTrack !== 'RAT_RACE') return;
+    const currentDebt = Number(state.ratRace.liabilities[liabilityType]) || 0;
+    if (amount <= 0 || currentDebt <= 0) return;
+    if (state.cashInHand < amount) return;
 
-      // Validaciones
-      if (amount <= 0 || currentDebt <= 0) return prev;
-      if (prev.cashInHand < amount) return prev;
+    let payAmount = amount;
+    if (liabilityType === 'bankLoan') {
+      payAmount = Math.min(Math.floor(amount / 1000) * 1000, currentDebt);
+      if (payAmount <= 0) return;
+    } else {
+      payAmount = currentDebt;
+    }
+    
+    if (state.cashInHand < payAmount) return;
 
-      // Para bank loan: debe ser en múltiplos de $1,000
-      let payAmount = amount;
+    const expenseKey = liabilityToExpenseMap[liabilityType];
+    const newExpenses = { ...state.ratRace.expenses };
+    
+    if (expenseKey) {
       if (liabilityType === 'bankLoan') {
-        payAmount = Math.min(Math.floor(amount / 1000) * 1000, currentDebt);
-        if (payAmount <= 0) return prev;
+        newExpenses.bankLoanInterest = Math.max(0, (newExpenses.bankLoanInterest || 0) - (payAmount * 0.1));
       } else {
-        // Las demás deudas se pagan en su totalidad
-        payAmount = currentDebt;
+        newExpenses[expenseKey] = 0;
       }
-
-      if (prev.cashInHand < payAmount) return prev;
-
-      const expenseKey = liabilityToExpenseMap[liabilityType];
-      let newExpenses = { ...prev.ratRace.expenses };
-
-      if (expenseKey) {
-        if (liabilityType === 'bankLoan') {
-          newExpenses.bankLoanInterest = Math.max(0, (newExpenses.bankLoanInterest || 0) - (payAmount * 0.1));
-        } else {
-          // Pago total: gasto queda en 0
-          newExpenses[expenseKey] = 0;
-        }
-      }
-
-      return {
-        ...prev,
-        cashInHand: prev.cashInHand - payAmount,
-        ratRace: {
-          ...prev.ratRace,
-          liabilities: { ...prev.ratRace.liabilities, [liabilityType]: currentDebt - payAmount },
-          expenses: newExpenses,
-        },
-      };
-    });
+    }
+    
+    const newCash = state.cashInHand - payAmount;
+    commitAction({
+      ...state,
+      cashInHand: newCash,
+      ratRace: {
+        ...state.ratRace,
+        liabilities: { ...state.ratRace.liabilities, [liabilityType]: currentDebt - payAmount },
+        expenses: newExpenses,
+      },
+    }, `Pago deuda: ${liabilityType} -$${payAmount.toLocaleString()}`, -payAmount);
   };
 
   const buyAsset = (downPayment: number, liability: number, cashflow: number, type: 'realEstate' | 'business' | 'dividends') => {
-    setStateWithUndo(prev => {
-      if (!prev || prev.currentTrack !== 'RAT_RACE' || prev.cashInHand < downPayment) return prev;
-      const liabilityKey = type === 'realEstate' ? 'realEstateDebt' : type === 'business' ? 'businessDebt' : null;
-      return {
-        ...prev,
-        cashInHand: prev.cashInHand - downPayment,
-        ratRace: {
-          ...prev.ratRace,
-          income: { ...prev.ratRace.income, [type]: (prev.ratRace.income[type] || 0) + cashflow },
-          liabilities: liabilityKey
-            ? { ...prev.ratRace.liabilities, [liabilityKey]: (prev.ratRace.liabilities[liabilityKey] || 0) + liability }
-            : prev.ratRace.liabilities,
-        }
-      };
-    });
+    if (!state || state.currentTrack !== 'RAT_RACE' || state.cashInHand < downPayment) return;
+    const liabilityKey = type === 'realEstate' ? 'realEstateDebt' : type === 'business' ? 'businessDebt' : null;
+    const newCash = state.cashInHand - downPayment;
+    
+    commitAction({
+      ...state,
+      cashInHand: newCash,
+      ratRace: {
+        ...state.ratRace,
+        income: { ...state.ratRace.income, [type]: (state.ratRace.income[type] || 0) + cashflow },
+        liabilities: liabilityKey
+          ? { ...state.ratRace.liabilities, [liabilityKey]: (state.ratRace.liabilities[liabilityKey] || 0) + liability }
+          : state.ratRace.liabilities,
+      }
+    }, `Compra ${type} -$${downPayment.toLocaleString()} flujo ${cashflow >= 0 ? '+' : ''}$${cashflow.toLocaleString()}/mes`, -downPayment);
   };
 
   const sellAsset = (cashReceived: number, liabilityCleared: number, cashflowLost: number, type: 'realEstate' | 'business' | 'dividends') => {
-    setStateWithUndo(prev => {
-      if (!prev || prev.currentTrack !== 'RAT_RACE') return prev;
-      const liabilityKey = type === 'realEstate' ? 'realEstateDebt' : type === 'business' ? 'businessDebt' : null;
-      return {
-        ...prev,
-        cashInHand: prev.cashInHand + cashReceived,
-        ratRace: {
-          ...prev.ratRace,
-          income: { ...prev.ratRace.income, [type]: Math.max(0, (prev.ratRace.income[type] || 0) - cashflowLost) },
-          liabilities: liabilityKey
-            ? { ...prev.ratRace.liabilities, [liabilityKey]: Math.max(0, (prev.ratRace.liabilities[liabilityKey] || 0) - liabilityCleared) }
-            : prev.ratRace.liabilities,
-        }
-      };
-    });
+    if (!state || state.currentTrack !== 'RAT_RACE') return;
+    const liabilityKey = type === 'realEstate' ? 'realEstateDebt' : type === 'business' ? 'businessDebt' : null;
+    const newCash = state.cashInHand + cashReceived;
+    
+    commitAction({
+      ...state,
+      cashInHand: newCash,
+      ratRace: {
+        ...state.ratRace,
+        income: { ...state.ratRace.income, [type]: Math.max(0, (state.ratRace.income[type] || 0) - cashflowLost) },
+        liabilities: liabilityKey
+          ? { ...state.ratRace.liabilities, [liabilityKey]: Math.max(0, (state.ratRace.liabilities[liabilityKey] || 0) - liabilityCleared) }
+          : state.ratRace.liabilities,
+      }
+    }, `Venta ${type} +$${cashReceived.toLocaleString()}`, cashReceived);
   };
 
   const buyStock = (symbol: string, shares: number, costPerShare: number, monthlyDividend: number) => {
-    setStateWithUndo(prev => {
-      if (!prev || prev.currentTrack !== 'RAT_RACE') return prev;
-      const totalCost = shares * costPerShare;
-      if (prev.cashInHand < totalCost) { alert('No tienes suficiente efectivo.'); return prev; }
-      const newPosition: StockPosition = { symbol: symbol.toUpperCase(), shares, costPerShare, monthlyDividend };
-      return {
-        ...prev,
-        cashInHand: prev.cashInHand - totalCost,
-        ratRace: {
-          ...prev.ratRace,
-          income: { ...prev.ratRace.income, dividends: (prev.ratRace.income.dividends || 0) + monthlyDividend },
-          stocks: [...(prev.ratRace.stocks || []), newPosition],
-        },
-      };
-    });
+    if (!state || state.currentTrack !== 'RAT_RACE') return;
+    const totalCost = shares * costPerShare;
+    if (state.cashInHand < totalCost) { alert('No tienes suficiente efectivo.'); return; }
+    
+    const newPosition: StockPosition = { symbol: symbol.toUpperCase(), shares, costPerShare, monthlyDividend };
+    const newCash = state.cashInHand - totalCost;
+    
+    commitAction({
+      ...state,
+      cashInHand: newCash,
+      ratRace: {
+        ...state.ratRace,
+        income: { ...state.ratRace.income, dividends: (state.ratRace.income.dividends || 0) + monthlyDividend },
+        stocks: [...(state.ratRace.stocks || []), newPosition],
+      },
+    }, `Compra ${shares} acc ${symbol.toUpperCase()} @$${costPerShare.toLocaleString()} -$${totalCost.toLocaleString()}`, -totalCost);
   };
 
   const sellStock = (stockIndex: number, sellPricePerShare: number) => {
-    setStateWithUndo(prev => {
-      if (!prev || prev.currentTrack !== 'RAT_RACE') return prev;
-      const stocks = prev.ratRace.stocks || [];
-      const position = stocks[stockIndex];
-      if (!position) return prev;
-      const cashReceived = position.shares * sellPricePerShare;
-      const newStocks = stocks.filter((_, i) => i !== stockIndex);
-      const newDividends = Math.max(0, (prev.ratRace.income.dividends || 0) - position.monthlyDividend);
-      return {
-        ...prev,
-        cashInHand: prev.cashInHand + cashReceived,
-        ratRace: {
-          ...prev.ratRace,
-          income: { ...prev.ratRace.income, dividends: newDividends },
-          stocks: newStocks,
-        },
-      };
-    });
+    if (!state || state.currentTrack !== 'RAT_RACE') return;
+    const stocks = state.ratRace.stocks || [];
+    const position = stocks[stockIndex];
+    if (!position) return;
+    
+    const cashReceived = position.shares * sellPricePerShare;
+    const newStocks = stocks.filter((_, i) => i !== stockIndex);
+    const newDividends = Math.max(0, (state.ratRace.income.dividends || 0) - position.monthlyDividend);
+    const newCash = state.cashInHand + cashReceived;
+    
+    commitAction({
+      ...state,
+      cashInHand: newCash,
+      ratRace: {
+        ...state.ratRace,
+        income: { ...state.ratRace.income, dividends: newDividends },
+        stocks: newStocks,
+      },
+    }, `Venta ${position.shares} acc ${position.symbol} @$${sellPricePerShare.toLocaleString()} +$${cashReceived.toLocaleString()}`, cashReceived);
   };
 
   const updateStockShares = (stockIndex: number, newShares: number) => {
-    setStateWithUndo(prev => {
-      if (!prev || prev.currentTrack !== 'RAT_RACE') return prev;
-      const stocks = [...(prev.ratRace.stocks || [])];
-      if (!stocks[stockIndex]) return prev;
-      if (newShares <= 0) {
-        // Si quedan 0 shares, eliminar la posición y quitar dividendo
-        const removed = stocks[stockIndex];
-        const newDividends = Math.max(0, (prev.ratRace.income.dividends || 0) - removed.monthlyDividend);
-        return {
-          ...prev,
-          ratRace: {
-            ...prev.ratRace,
-            income: { ...prev.ratRace.income, dividends: newDividends },
-            stocks: stocks.filter((_, i) => i !== stockIndex),
-          },
-        };
-      }
-      stocks[stockIndex] = { ...stocks[stockIndex], shares: newShares };
-      return { ...prev, ratRace: { ...prev.ratRace, stocks } };
-    });
+    if (!state || state.currentTrack !== 'RAT_RACE') return;
+    const stocks = [...(state.ratRace.stocks || [])];
+    if (!stocks[stockIndex]) return;
+    const sym = stocks[stockIndex].symbol;
+    
+    if (newShares <= 0) {
+      const removed = stocks[stockIndex];
+      const newDividends = Math.max(0, (state.ratRace.income.dividends || 0) - removed.monthlyDividend);
+      
+      commitAction({
+        ...state,
+        ratRace: {
+          ...state.ratRace,
+          income: { ...state.ratRace.income, dividends: newDividends },
+          stocks: stocks.filter((_, i) => i !== stockIndex),
+        },
+      }, `Posición ${sym} eliminada (0 acciones)`, 0);
+      return;
+    }
+    
+    stocks[stockIndex] = { ...stocks[stockIndex], shares: newShares };
+    commitAction({
+      ...state,
+      ratRace: { ...state.ratRace, stocks },
+    }, `Acciones ${sym} ajustadas a ${newShares.toLocaleString()}`, 0);
   };
 
   const triggerDownsized = () => {
-    setStateWithUndo(prev => {
-      if (!prev || prev.currentTrack !== 'RAT_RACE') return prev;
-      return { ...prev, cashInHand: prev.cashInHand - totalExpenses };
-    });
+    if (!state || state.currentTrack !== 'RAT_RACE') return;
+    const newCash = state.cashInHand - totalExpenses;
+    commitAction(
+      { ...state, cashInHand: newCash }, 
+      `Despido — pago gastos totales -$${totalExpenses.toLocaleString()}`, 
+      -totalExpenses
+    );
+  };
+
+  const payCharity = () => {
+    if (!state) return;
+    const charityAmount = Math.floor(totalIncome * 0.1);
+    if (state.cashInHand < charityAmount) { alert(`No tienes suficiente efectivo. Necesitas $${charityAmount.toLocaleString()}`); return; }
+    const newCash = state.cashInHand - charityAmount;
+    commitAction({ ...state, cashInHand: newCash }, `Caridad 10% del ingreso -$${charityAmount.toLocaleString()}`, -charityAmount);
+  };
+
+  const adjustState = (patch: AdjustPatch) => {
+    if (!state || state.currentTrack !== 'RAT_RACE') return;
+    const diff = patch.cashInHand - state.cashInHand;
+    commitAction({
+      ...state,
+      cashInHand: patch.cashInHand,
+      ratRace: {
+        ...state.ratRace,
+        income: {
+          ...state.ratRace.income,
+          salary: patch.salary,
+          interest: patch.interest,
+          dividends: patch.dividends,
+          realEstate: patch.realEstate,
+          business: patch.business,
+        },
+        expenses: {
+          ...state.ratRace.expenses,
+          taxes: patch.taxes,
+          homeMortgage: patch.homeMortgage,
+          schoolLoan: patch.schoolLoan,
+          carLoan: patch.carLoan,
+          creditCard: patch.creditCard,
+          retailPayment: patch.retailPayment,
+          otherExpenses: patch.otherExpenses,
+          bankLoanInterest: patch.bankLoanInterest,
+        },
+      },
+    }, `Cuadre manual — efectivo ajustado ${diff >= 0 ? '+' : ''}$${diff.toLocaleString()}`, diff);
   };
 
   const switchToFastTrack = () => {
-    if (!isFinancialFreedom) return;
+    if (!isFinancialFreedom || !state) return;
     const cashflowDayIncome = passiveIncome * 100;
-    setStateWithUndo(prev => prev ? {
-      ...prev,
+    
+    // Aquí no mandamos movimiento a commitAction, solo cambiamos de vía
+    commitAction({
+      ...state,
       currentTrack: 'FAST_TRACK',
       fastTrack: {
-        ...prev.fastTrack,
+        ...state.fastTrack,
         cashflowDayIncome,
         targetIncome: cashflowDayIncome + 50000,
         dreamPurchased: false,
       }
-    } : prev);
+    });
   };
 
   // ─── FAST TRACK ACTIONS ──────────────────────────────────────────
 
   const collectCashflowDay = () => {
-    setStateWithUndo(prev => {
-      if (!prev || prev.currentTrack !== 'FAST_TRACK') return prev;
-      return { ...prev, cashInHand: prev.cashInHand + prev.fastTrack.cashflowDayIncome };
-    });
+    if (!state || state.currentTrack !== 'FAST_TRACK') return;
+    const newCash = state.cashInHand + state.fastTrack.cashflowDayIncome;
+    commitAction({ ...state, cashInHand: newCash }, `Día de pago Fast Track +$${state.fastTrack.cashflowDayIncome.toLocaleString()}`, state.fastTrack.cashflowDayIncome);
   };
 
   const buyFastTrackBusiness = (name: string, cost: number, monthlyCashflow: number) => {
-    setStateWithUndo(prev => {
-      if (!prev || prev.currentTrack !== 'FAST_TRACK') return prev;
-      if (prev.cashInHand < cost) {
-        alert('No tienes suficiente efectivo para este negocio.');
-        return prev;
+    if (!state || state.currentTrack !== 'FAST_TRACK') return;
+    if (state.cashInHand < cost) { alert('No tienes suficiente efectivo para este negocio.'); return; }
+    
+    const newCash = state.cashInHand - cost;
+    commitAction({
+      ...state,
+      cashInHand: newCash,
+      fastTrack: {
+        ...state.fastTrack,
+        cashflowDayIncome: state.fastTrack.cashflowDayIncome + monthlyCashflow,
+        purchasedBusinesses: [...state.fastTrack.purchasedBusinesses, name],
       }
-      return {
-        ...prev,
-        cashInHand: prev.cashInHand - cost,
-        fastTrack: {
-          ...prev.fastTrack,
-          cashflowDayIncome: prev.fastTrack.cashflowDayIncome + monthlyCashflow,
-          purchasedBusinesses: [...prev.fastTrack.purchasedBusinesses, name],
-        }
-      };
-    });
+    }, `Negocio Fast Track: ${name} -$${cost.toLocaleString()}`, -cost);
   };
 
   const buyDream = (cost: number) => {
-    setStateWithUndo(prev => {
-      if (!prev || prev.currentTrack !== 'FAST_TRACK') return prev;
-      if (prev.cashInHand < cost) {
-        alert('No tienes suficiente efectivo para comprar tu Sueño.');
-        return prev;
-      }
-      return {
-        ...prev,
-        cashInHand: prev.cashInHand - cost,
-        fastTrack: { ...prev.fastTrack, dreamPurchased: true }
-      };
-    });
+    if (!state || state.currentTrack !== 'FAST_TRACK') return;
+    if (state.cashInHand < cost) { alert('No tienes suficiente efectivo para comprar tu Sueño.'); return; }
+    
+    const newCash = state.cashInHand - cost;
+    commitAction({ 
+      ...state, 
+      cashInHand: newCash, 
+      fastTrack: { ...state.fastTrack, dreamPurchased: true } 
+    }, `Compra Sueño -$${cost.toLocaleString()}`, -cost);
   };
 
   const triggerFastTrackEvent = (event: 'taxAudit' | 'lawsuit' | 'divorce') => {
-    setStateWithUndo(prev => {
-      if (!prev || prev.currentTrack !== 'FAST_TRACK') return prev;
-      if (event === 'divorce') return { ...prev, cashInHand: 0 };
-      if (event === 'taxAudit' || event === 'lawsuit') return { ...prev, cashInHand: Math.floor(prev.cashInHand / 2) };
-      return prev;
-    });
+    if (!state || state.currentTrack !== 'FAST_TRACK') return;
+    if (event === 'divorce') {
+      commitAction({ ...state, cashInHand: 0 }, 'Evento: Divorcio — efectivo a $0', -state.cashInHand);
+      return;
+    }
+    const newCash = Math.floor(state.cashInHand / 2);
+    commitAction({ ...state, cashInHand: newCash }, `Evento: ${event} — efectivo reducido 50%`, -(state.cashInHand - newCash));
   };
 
+  // ─── UTILS ───────────────────────────────────────────────────────
+
+  // El undo también es limpiado para que actualice paralelamente sin anidar
   const undo = () => {
-    setUndoStack(stack => {
-      if (stack.length === 0) return stack;
-      const prev = stack[stack.length - 1];
-      setState(prev);
-      return stack.slice(0, -1);
-    });
+    if (undoStack.length === 0) return;
+    
+    const prevState = undoStack[undoStack.length - 1];
+    
+    setState(prevState);
+    setUndoStack(stack => stack.slice(0, -1));
+    setMovements(m => [{ 
+      id: mkId(), 
+      timestamp: Date.now(), 
+      description: '↩ Acción deshecha', 
+      amount: 0, 
+      cashAfter: prevState.cashInHand 
+    }, ...m].slice(0, 100));
   };
 
   const canUndo = undoStack.length > 0;
 
-  const resetGame = () => { setState(null); setUndoStack([]); };
+  const resetGame = () => {
+    setState(null);
+    setUndoStack([]);
+    setMovements([]);
+  };
 
   if (!isLoaded) return null;
 
   return (
     <GameContext.Provider value={{
       state, totalIncome, totalExpenses, monthlyCashflow,
-      isFinancialFreedom, isWinner,
+      isFinancialFreedom, isWinner, movements,
       startGame, updateCash, addChild, removeChild,
       takeBankLoan, payDebt, buyAsset, sellAsset,
       triggerDownsized, switchToFastTrack,
       buyStock, sellStock, updateStockShares,
       collectCashflowDay, buyFastTrackBusiness, buyDream, triggerFastTrackEvent,
       resetGame, undo, canUndo,
+      payCharity, adjustState,
     }}>
       {children}
     </GameContext.Provider>

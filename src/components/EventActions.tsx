@@ -6,22 +6,26 @@ import { Liabilities } from '../lib/types';
 
 export default function EventActions() {
   const { 
-    state, 
-    monthlyCashflow, 
-    updateCash, 
-    addChild, 
-    removeChild, 
-    takeBankLoan, 
-    payDebt 
+    state, monthlyCashflow, updateCash, addChild, removeChild,
+    takeBankLoan, payDebt, payCharity
   } = useGame();
   
   const [loanAmount, setLoanAmount] = useState<number>(1000);
   const [manualExpense, setManualExpense] = useState<number | string>('');
   const [selectedDebt, setSelectedDebt] = useState<keyof Liabilities>('creditCard');
+  const [clicked, setClicked] = useState<string | null>(null);
 
   if (!state || state.currentTrack !== 'RAT_RACE') return null;
 
   const { ratRace, cashInHand } = state;
+
+  const flash = (key: string) => {
+    setClicked(key);
+    setTimeout(() => setClicked(null), 200);
+  };
+
+  const btnClass = (key: string, base: string) =>
+    `${base} transition-all duration-150 ${clicked === key ? 'scale-95 brightness-90' : ''}`;
 
   const debtNames: Record<keyof Liabilities, string> = {
     homeMortgage: 'Hipoteca de casa',
@@ -34,12 +38,10 @@ export default function EventActions() {
     businessDebt: 'Deuda Negocio',
   };
 
-  // Deudas disponibles (> 0) en el orden correcto
   const availableDebts = Object.entries(ratRace.liabilities).filter(
     ([_, v]) => (Number(v) || 0) > 0
   ) as [keyof Liabilities, number][];
 
-  // Si el selectedDebt actual ya no tiene saldo, usar el primero disponible
   const effectiveDebt: keyof Liabilities =
     (Number(ratRace.liabilities[selectedDebt]) || 0) > 0
       ? selectedDebt
@@ -47,33 +49,36 @@ export default function EventActions() {
 
   const effectiveDebtAmount = Number(ratRace.liabilities[effectiveDebt]) || 0;
 
-  const handlePaycheck = () => updateCash(monthlyCashflow);
+  const handlePaycheck = () => {
+    flash('paycheck');
+    updateCash(monthlyCashflow, 'Día de Pago');
+  };
 
   const handleManualExpense = (e: React.FormEvent) => {
     e.preventDefault();
     const amount = Number(manualExpense);
-    if (amount > 0) { updateCash(-amount); setManualExpense(''); }
+    if (amount > 0) { flash('expense'); updateCash(-amount, 'Gasto / Doodad'); setManualExpense(''); }
   };
 
   const handleTakeLoan = () => {
     if (loanAmount > 0 && loanAmount % 1000 === 0) {
-      takeBankLoan(loanAmount);
+      flash('loan'); takeBankLoan(loanAmount);
     } else {
       alert('Los préstamos deben ser en múltiplos de $1,000');
     }
   };
 
   const handlePayDebt = () => {
-    if (availableDebts.length === 0) {
-      alert('¡No tienes deudas pendientes!');
-      return;
-    }
+    if (availableDebts.length === 0) { alert('¡No tienes deudas pendientes!'); return; }
     const amountToPay = effectiveDebt === 'bankLoan' ? 1000 : effectiveDebtAmount;
-    if (cashInHand < amountToPay) {
-      alert(`No tienes suficiente efectivo. Necesitas $${amountToPay.toLocaleString()}`);
-      return;
-    }
+    if (cashInHand < amountToPay) { alert(`No tienes suficiente efectivo. Necesitas $${amountToPay.toLocaleString()}`); return; }
+    flash('paydebt');
     payDebt(effectiveDebt, amountToPay);
+  };
+
+  const handleCharity = () => {
+    flash('charity');
+    payCharity();
   };
 
   return (
@@ -86,35 +91,22 @@ export default function EventActions() {
         
         {/* Columna 1: Acciones rápidas */}
         <div className="space-y-3">
-          
-          {/* Paycheck */}
-          <button 
-            onClick={handlePaycheck}
-            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 px-4 rounded-lg shadow transition-colors flex justify-between items-center"
-          >
-            <span className="text-sm sm:text-base">Pasar por "Día de Pago"</span>
-            <span className="text-sm sm:text-base shrink-0 ml-2">
-              {monthlyCashflow >= 0 ? '+' : ''} ${monthlyCashflow.toLocaleString()}
-            </span>
-          </button>
 
           {/* Hijos */}
           <div className="flex gap-2">
             <button 
-              onClick={removeChild}
+              onClick={() => { flash('rmchild'); removeChild(); }}
               disabled={ratRace.childrenCount <= 0}
-              className="w-12 shrink-0 bg-red-100 text-red-600 font-bold rounded-lg hover:bg-red-200 disabled:opacity-40 transition-colors text-xl"
-            >
-              −
-            </button>
+              className={btnClass('rmchild', 'w-12 shrink-0 bg-red-100 text-red-600 font-bold rounded-lg hover:bg-red-200 disabled:opacity-40 text-xl')}
+            >−</button>
             <button 
-              onClick={addChild}
+              onClick={() => { flash('addchild'); addChild(); }}
               disabled={ratRace.childrenCount >= 3}
-              className={`flex-1 font-bold py-3 px-4 rounded-lg shadow transition-colors text-sm sm:text-base ${
+              className={btnClass('addchild', `flex-1 font-bold py-3 px-4 rounded-lg shadow text-sm sm:text-base ${
                 ratRace.childrenCount >= 3 
                   ? 'bg-slate-200 text-slate-400 cursor-not-allowed' 
                   : 'bg-purple-100 text-purple-700 hover:bg-purple-200 border border-purple-200'
-              }`}
+              }`)}
             >
               Bebé ({ratRace.childrenCount}/3)
             </button>
@@ -123,7 +115,9 @@ export default function EventActions() {
           {/* Doodads */}
           <form onSubmit={handleManualExpense} className="flex gap-2 p-3 bg-red-50 rounded-lg border border-red-100">
             <input 
-              type="number" inputMode="numeric" pattern="[0-9]*" 
+              type="number"
+              inputMode="numeric"
+              pattern="[0-9]*"
               value={manualExpense}
               onChange={(e) => setManualExpense(e.target.value)}
               placeholder="Gasto Doodad / Evento ($)" 
@@ -131,11 +125,22 @@ export default function EventActions() {
             />
             <button
               type="submit"
-              className="shrink-0 bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded font-medium transition-colors text-sm"
+              className={btnClass('expense', 'shrink-0 bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded font-medium text-sm')}
             >
               Pagar
             </button>
           </form>
+
+          {/* Caridad */}
+          <button
+            onClick={handleCharity}
+            className={btnClass('charity', 'w-full bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-3 px-4 rounded-lg shadow flex justify-between items-center')}
+          >
+            <span className="text-sm sm:text-base">🙏 Pagar Caridad (10%)</span>
+            <span className="text-sm sm:text-base shrink-0 ml-2 font-normal opacity-80">
+              -${Math.floor((state.ratRace.income.salary + (state.ratRace.income.interest || 0) + (state.ratRace.income.dividends || 0) + (state.ratRace.income.realEstate || 0) + (state.ratRace.income.business || 0)) * 0.1).toLocaleString()}
+            </span>
+          </button>
         </div>
 
         {/* Columna 2: Banco y Deudas */}
@@ -160,26 +165,19 @@ export default function EventActions() {
               </select>
               <button 
                 onClick={handleTakeLoan}
-                className="shrink-0 bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded font-medium transition-colors text-sm"
+                className={btnClass('loan', 'shrink-0 bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded font-medium text-sm')}
               >
                 Pedir
               </button>
             </div>
-            <p className="text-xs text-slate-500 mt-2">
-              *Suma 10% de interés mensual a tus gastos.
-            </p>
+            <p className="text-xs text-slate-500 mt-2">*Suma 10% de interés mensual a tus gastos.</p>
           </div>
 
           {/* Cancelar Deuda */}
           <div className="bg-green-50 p-4 rounded-lg border border-green-200">
-            <h3 className="font-semibold text-slate-700 mb-3 text-sm sm:text-base">
-              Cancelar Deuda
-            </h3>
-
+            <h3 className="font-semibold text-slate-700 mb-3 text-sm sm:text-base">Cancelar Deuda</h3>
             {availableDebts.length === 0 ? (
-              <p className="text-sm text-green-700 font-medium text-center py-2">
-                🎉 ¡No tienes deudas pendientes!
-              </p>
+              <p className="text-sm text-green-700 font-medium text-center py-2">🎉 ¡No tienes deudas pendientes!</p>
             ) : (
               <>
                 <div className="flex gap-2">
@@ -196,7 +194,7 @@ export default function EventActions() {
                   </select>
                   <button 
                     onClick={handlePayDebt}
-                    className="shrink-0 bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded font-medium transition-colors text-sm"
+                    className={btnClass('paydebt', 'shrink-0 bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded font-medium text-sm')}
                   >
                     Liquidar
                   </button>
@@ -209,7 +207,6 @@ export default function EventActions() {
               </>
             )}
           </div>
-
         </div>
       </div>
     </div>

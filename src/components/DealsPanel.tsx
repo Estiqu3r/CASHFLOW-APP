@@ -5,7 +5,7 @@ import { useGame } from '../context/GameContext';
 
 export default function DealsPanel() {
   const { state, buyAsset, sellAsset, triggerDownsized, totalExpenses, buyStock, sellStock, updateStockShares } = useGame();
-  
+
   const [buyType, setBuyType] = useState<'realEstate' | 'business' | 'stocks'>('realEstate');
   const [buyDownPayment, setBuyDownPayment] = useState('');
   const [buyLiability, setBuyLiability] = useState('');
@@ -24,13 +24,24 @@ export default function DealsPanel() {
   const [sellPricePerShare, setSellPricePerShare] = useState('');
   const [editShares, setEditShares] = useState('');
 
+  const [clicked, setClicked] = useState<string | null>(null);
+
   if (!state || state.currentTrack !== 'RAT_RACE') return null;
 
   const stocks = state.ratRace.stocks || [];
 
+  const flash = (key: string) => {
+    setClicked(key);
+    setTimeout(() => setClicked(null), 200);
+  };
+
+  const btnClass = (key: string, base: string) =>
+    `${base} transition-all duration-150 ${clicked === key ? 'scale-95 brightness-90' : ''}`;
+
   const handleBuy = (e: React.FormEvent) => {
     e.preventDefault();
     if (buyType === 'stocks') {
+      flash('buystock');
       buyStock(buySymbol, Number(buyShares), Number(buyPricePerShare), Number(buyDividend));
       setBuySymbol(''); setBuyShares(''); setBuyPricePerShare(''); setBuyDividend('');
     } else {
@@ -38,6 +49,8 @@ export default function DealsPanel() {
         alert("No tienes suficiente efectivo para el Adelanto (Down Payment).");
         return;
       }
+      flash('buyasset');
+      // buyCashflow puede ser negativo (flujo negativo)
       buyAsset(Number(buyDownPayment), Number(buyLiability), Number(buyCashflow), buyType);
       setBuyDownPayment(''); setBuyLiability(''); setBuyCashflow('');
     }
@@ -45,6 +58,7 @@ export default function DealsPanel() {
 
   const handleSell = (e: React.FormEvent) => {
     e.preventDefault();
+    flash('sellasset');
     sellAsset(Number(sellCashReceived), Number(sellLiabilityCleared), Number(sellCashflowLost), sellType);
     setSellCashReceived(''); setSellLiabilityCleared(''); setSellCashflowLost('');
   };
@@ -52,6 +66,7 @@ export default function DealsPanel() {
   const handleSellStock = (e: React.FormEvent) => {
     e.preventDefault();
     if (stocks.length === 0) return;
+    flash('sellstock');
     sellStock(selectedStockIndex, Number(sellPricePerShare));
     setSellPricePerShare('');
     setSelectedStockIndex(0);
@@ -60,12 +75,14 @@ export default function DealsPanel() {
   const handleUpdateShares = (e: React.FormEvent) => {
     e.preventDefault();
     if (stocks.length === 0) return;
+    flash('updateshares');
     updateStockShares(selectedStockIndex, Number(editShares));
     setEditShares('');
   };
 
   const handleDownsized = () => {
-    if (window.confirm(`¿Seguro que caíste en Despido? Esto restará ${totalExpenses.toLocaleString()} de tu efectivo y pierdes 2 turnos.`)) {
+    if (window.confirm(`¿Seguro que caíste en Despido? Esto restará $${totalExpenses.toLocaleString()} de tu efectivo.`)) {
+      flash('downsized');
       triggerDownsized();
     }
   };
@@ -73,12 +90,12 @@ export default function DealsPanel() {
   return (
     <div className="space-y-6 mt-6">
 
-      {/* Fila 1: Comprar / Vender / Peligros */}
+      {/* Fila 1 */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
-        {/* Comprar Activo */}
+        {/* Comprar */}
         <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
-          <h2 className="text-lg font-bold text-slate-800 mb-4 border-b pb-2">Comprar Inversión (Trato)</h2>
+          <h2 className="text-lg font-bold text-slate-800 mb-4 border-b pb-2">Comprar Inversión</h2>
           <form onSubmit={handleBuy} className="space-y-3">
             <select
               value={buyType}
@@ -87,28 +104,28 @@ export default function DealsPanel() {
             >
               <option value="realEstate">Bienes Raíces</option>
               <option value="business">Negocio</option>
-              <option value="stocks">Acciones</option>
+              <option value="stocks">Acciones / Monedas</option>
             </select>
 
             {buyType === 'stocks' ? (
               <>
-                <input type="text" required placeholder="Símbolo (ej: MYT)" value={buySymbol}
+                <input type="text" required placeholder="Símbolo (ej: MYT4U, CD, ORO)" value={buySymbol}
                   onChange={(e) => setBuySymbol(e.target.value)}
                   className="w-full p-2 border rounded text-sm text-slate-700" />
                 <div className="flex gap-2">
-                  <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Nº Acciones" value={buyShares}
+                  <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Nº Unidades" value={buyShares}
                     onChange={(e) => setBuyShares(e.target.value)}
                     className="w-1/2 p-2 border rounded text-sm text-slate-700" />
-                  <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Costo/Acción ($)" value={buyPricePerShare}
+                  <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Costo/Unidad ($)" value={buyPricePerShare}
                     onChange={(e) => setBuyPricePerShare(e.target.value)}
                     className="w-1/2 p-2 border rounded text-sm text-slate-700" />
                 </div>
-                <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Dividendo mensual total ($)" value={buyDividend}
+                <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Dividendo mensual total ($, 0 si no tiene)" value={buyDividend}
                   onChange={(e) => setBuyDividend(e.target.value)}
                   className="w-full p-2 border rounded text-sm text-slate-700" />
                 {buyShares && buyPricePerShare && (
                   <p className="text-xs text-slate-500 text-right">
-                    Total: <span className="font-semibold text-slate-700">${(Number(buyShares) * Number(buyPricePerShare)).toLocaleString()}</span>
+                    Total: <span className="font-semibold">${(Number(buyShares) * Number(buyPricePerShare)).toLocaleString()}</span>
                   </p>
                 )}
               </>
@@ -117,16 +134,17 @@ export default function DealsPanel() {
                 <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Costo / Pago Inicial ($)" value={buyDownPayment}
                   onChange={(e) => setBuyDownPayment(e.target.value)}
                   className="w-full p-2 border rounded text-sm text-slate-700" />
-                <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Hipoteca / Deuda a asumir ($)" value={buyLiability}
+                <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Hipoteca / Deuda ($)" value={buyLiability}
                   onChange={(e) => setBuyLiability(e.target.value)}
                   className="w-full p-2 border rounded text-sm text-slate-700" />
-                <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Flujo de Efectivo Mensual (+ $)" value={buyCashflow}
+                <input type="number" required placeholder="Flujo Mensual (puede ser negativo)" value={buyCashflow}
                   onChange={(e) => setBuyCashflow(e.target.value)}
                   className="w-full p-2 border rounded text-sm text-slate-700" />
+                <p className="text-xs text-slate-400">* Ingresa valor negativo si el flujo es negativo (ej: -100)</p>
               </>
             )}
 
-            <button type="submit" className="w-full bg-blue-600 text-white py-2 rounded font-medium hover:bg-blue-700">
+            <button type="submit" className={btnClass('buyasset', 'w-full bg-blue-600 text-white py-2 rounded font-medium hover:bg-blue-700')}>
               Registrar Compra
             </button>
           </form>
@@ -134,7 +152,7 @@ export default function DealsPanel() {
 
         {/* Vender Inmueble / Negocio */}
         <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
-          <h2 className="text-lg font-bold text-slate-800 mb-4 border-b pb-2">Vender Inversión (Mercado)</h2>
+          <h2 className="text-lg font-bold text-slate-800 mb-4 border-b pb-2">Vender Inversión</h2>
           <form onSubmit={handleSell} className="space-y-3">
             <select value={sellType}
               onChange={(e: any) => { setSellType(e.target.value); setSellCashReceived(''); setSellLiabilityCleared(''); setSellCashflowLost(''); }}
@@ -143,16 +161,16 @@ export default function DealsPanel() {
               <option value="realEstate">Bienes Raíces</option>
               <option value="business">Negocio</option>
             </select>
-            <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Efectivo Recibido en Venta ($)" value={sellCashReceived}
+            <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Efectivo Recibido ($)" value={sellCashReceived}
               onChange={(e) => setSellCashReceived(e.target.value)}
               className="w-full p-2 border rounded text-sm text-slate-700" />
             <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Hipoteca Liquidada ($)" value={sellLiabilityCleared}
               onChange={(e) => setSellLiabilityCleared(e.target.value)}
               className="w-full p-2 border rounded text-sm text-slate-700" />
-            <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Flujo de Efectivo Perdido (- $)" value={sellCashflowLost}
+            <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Flujo Perdido ($)" value={sellCashflowLost}
               onChange={(e) => setSellCashflowLost(e.target.value)}
               className="w-full p-2 border rounded text-sm text-slate-700" />
-            <button type="submit" className="w-full bg-orange-500 text-white py-2 rounded font-medium hover:bg-orange-600">
+            <button type="submit" className={btnClass('sellasset', 'w-full bg-orange-500 text-white py-2 rounded font-medium hover:bg-orange-600')}>
               Registrar Venta
             </button>
           </form>
@@ -161,38 +179,37 @@ export default function DealsPanel() {
         {/* Peligros */}
         <div className="bg-red-50 p-6 rounded-xl shadow-sm border border-red-200 flex flex-col justify-center items-center text-center">
           <h2 className="text-lg font-bold text-red-800 mb-2">Peligros del Tablero</h2>
-          <p className="text-sm text-red-600 mb-6">Si caes en la casilla de Despido (Downsized), debes pagar tus gastos totales y perder 2 turnos.</p>
-          <button onClick={handleDownsized} className="w-full bg-red-600 text-white font-bold py-3 rounded-lg hover:bg-red-700 transition-colors shadow">
+          <p className="text-sm text-red-600 mb-6">Si caes en Despido debes pagar tus gastos totales.</p>
+          <button onClick={handleDownsized} className={btnClass('downsized', 'w-full bg-red-600 text-white font-bold py-3 rounded-lg hover:bg-red-700 shadow')}>
             ¡Caí en Despido!
           </button>
         </div>
       </div>
 
-      {/* Fila 2: Cartera de Acciones */}
+      {/* Fila 2: Cartera */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
-        {/* Lista de posiciones */}
+        {/* Lista posiciones */}
         <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
-          <h2 className="text-lg font-bold text-slate-800 mb-3 border-b pb-2">Cartera de Acciones</h2>
+          <h2 className="text-lg font-bold text-slate-800 mb-3 border-b pb-2">Cartera</h2>
           {stocks.length === 0 ? (
             <p className="text-sm text-slate-400 text-center py-4">Sin posiciones aún.</p>
           ) : (
             <div className="space-y-2 max-h-64 overflow-y-auto">
               {stocks.map((s, i) => (
-                <div key={i}
-                  onClick={() => setSelectedStockIndex(i)}
+                <div key={i} onClick={() => setSelectedStockIndex(i)}
                   className={`cursor-pointer p-3 rounded-lg border text-sm transition-colors ${selectedStockIndex === i ? 'bg-blue-50 border-blue-300' : 'bg-slate-50 border-slate-200 hover:bg-slate-100'}`}
                 >
                   <div className="flex justify-between font-semibold text-slate-700">
                     <span>{s.symbol}</span>
-                    <span>${s.costPerShare.toLocaleString()}/acc</span>
+                    <span>${s.costPerShare.toLocaleString()}/u</span>
                   </div>
                   <div className="flex justify-between text-slate-500 text-xs mt-1">
-                    <span>{s.shares.toLocaleString()} acciones</span>
-                    <span>Div: ${s.monthlyDividend.toLocaleString()}/mes</span>
+                    <span>{s.shares.toLocaleString()} unidades</span>
+                    {s.monthlyDividend > 0 && <span>Div: ${s.monthlyDividend.toLocaleString()}/mes</span>}
                   </div>
                   <div className="text-xs text-slate-400 mt-1">
-                    Total invertido: ${(s.shares * s.costPerShare).toLocaleString()}
+                    Total: ${(s.shares * s.costPerShare).toLocaleString()}
                   </div>
                 </div>
               ))}
@@ -202,9 +219,9 @@ export default function DealsPanel() {
 
         {/* Vender acciones */}
         <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
-          <h2 className="text-lg font-bold text-slate-800 mb-3 border-b pb-2">Vender Acciones</h2>
+          <h2 className="text-lg font-bold text-slate-800 mb-3 border-b pb-2">Vender Posición</h2>
           {stocks.length === 0 ? (
-            <p className="text-sm text-slate-400 text-center py-4">Sin acciones para vender.</p>
+            <p className="text-sm text-slate-400 text-center py-4">Sin posiciones para vender.</p>
           ) : (
             <form onSubmit={handleSellStock} className="space-y-3">
               <select value={selectedStockIndex}
@@ -212,33 +229,29 @@ export default function DealsPanel() {
                 className="w-full p-2 border rounded text-sm text-slate-700 bg-white"
               >
                 {stocks.map((s, i) => (
-                  <option key={i} value={i}>
-                    {s.symbol} — {s.shares.toLocaleString()} acc @ ${s.costPerShare.toLocaleString()}
-                  </option>
+                  <option key={i} value={i}>{s.symbol} — {s.shares.toLocaleString()} u @ ${s.costPerShare.toLocaleString()}</option>
                 ))}
               </select>
-              <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Precio de Venta por Acción ($)" value={sellPricePerShare}
+              <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Precio Venta por Unidad ($)" value={sellPricePerShare}
                 onChange={(e) => setSellPricePerShare(e.target.value)}
                 className="w-full p-2 border rounded text-sm text-slate-700" />
               {sellPricePerShare && stocks[selectedStockIndex] && (
                 <p className="text-xs text-slate-500 text-right">
-                  Total a cobrar: <span className="font-semibold text-slate-700">
-                    ${(stocks[selectedStockIndex].shares * Number(sellPricePerShare)).toLocaleString()}
-                  </span>
+                  Total: <span className="font-semibold">${(stocks[selectedStockIndex].shares * Number(sellPricePerShare)).toLocaleString()}</span>
                 </p>
               )}
-              <button type="submit" className="w-full bg-orange-500 text-white py-2 rounded font-medium hover:bg-orange-600">
+              <button type="submit" className={btnClass('sellstock', 'w-full bg-orange-500 text-white py-2 rounded font-medium hover:bg-orange-600')}>
                 Vender Posición Completa
               </button>
             </form>
           )}
         </div>
 
-        {/* Modificar cantidad de acciones */}
+        {/* Modificar unidades */}
         <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
-          <h2 className="text-lg font-bold text-slate-800 mb-3 border-b pb-2">Modificar Acciones (Carta)</h2>
+          <h2 className="text-lg font-bold text-slate-800 mb-3 border-b pb-2">Modificar Unidades (Carta)</h2>
           {stocks.length === 0 ? (
-            <p className="text-sm text-slate-400 text-center py-4">Sin acciones para modificar.</p>
+            <p className="text-sm text-slate-400 text-center py-4">Sin posiciones.</p>
           ) : (
             <form onSubmit={handleUpdateShares} className="space-y-3">
               <select value={selectedStockIndex}
@@ -246,22 +259,18 @@ export default function DealsPanel() {
                 className="w-full p-2 border rounded text-sm text-slate-700 bg-white"
               >
                 {stocks.map((s, i) => (
-                  <option key={i} value={i}>
-                    {s.symbol} — {s.shares.toLocaleString()} acciones
-                  </option>
+                  <option key={i} value={i}>{s.symbol} — {s.shares.toLocaleString()} u</option>
                 ))}
               </select>
               {stocks[selectedStockIndex] && (
-                <p className="text-xs text-slate-500">
-                  Cantidad actual: <span className="font-semibold">{stocks[selectedStockIndex].shares.toLocaleString()}</span>
-                </p>
+                <p className="text-xs text-slate-500">Actual: <span className="font-semibold">{stocks[selectedStockIndex].shares.toLocaleString()}</span></p>
               )}
-              <input type="number" inputMode="numeric" pattern="[0-9]*" required min="0" placeholder="Nueva cantidad de acciones" value={editShares}
+              <input type="number" inputMode="numeric" pattern="[0-9]*" required min="0" placeholder="Nueva cantidad" value={editShares}
                 onChange={(e) => setEditShares(e.target.value)}
                 className="w-full p-2 border rounded text-sm text-slate-700" />
-              <p className="text-xs text-slate-400">* Si ingresas 0, se elimina la posición.</p>
-              <button type="submit" className="w-full bg-slate-700 text-white py-2 rounded font-medium hover:bg-slate-800">
-                Actualizar Cantidad
+              <p className="text-xs text-slate-400">* 0 = eliminar posición</p>
+              <button type="submit" className={btnClass('updateshares', 'w-full bg-slate-700 text-white py-2 rounded font-medium hover:bg-slate-800')}>
+                Actualizar
               </button>
             </form>
           )}

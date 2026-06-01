@@ -15,6 +15,14 @@ export default function Home() {
 
   if (!state) return <ProfessionSelector />;
 
+  const handleAbandon = () => {
+    if (window.confirm('¿Abandonar la partida?')) {
+      if (window.confirm('¿Seguro? Se perderá todo el progreso.')) {
+        resetGame();
+      }
+    }
+  };
+
   return (
     <main className="min-h-screen bg-slate-100 p-4 md:p-8">
       <div className="max-w-5xl mx-auto space-y-6">
@@ -43,7 +51,7 @@ export default function Home() {
               ↩ Deshacer
             </button>
             <button
-              onClick={resetGame}
+              onClick={handleAbandon}
               className="px-4 py-2 bg-red-100 text-red-600 rounded-lg hover:bg-red-200 transition-colors font-medium text-sm"
             >
               Abandonar

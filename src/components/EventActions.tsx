@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useGame } from '../context/GameContext';
 import { Liabilities } from '../lib/types';
+import { useNumericInput } from '../hooks/useNumericInput';
 
 export default function EventActions() {
   const { 
@@ -11,7 +12,7 @@ export default function EventActions() {
   } = useGame();
   
   const [loanAmount, setLoanAmount] = useState<number>(1000);
-  const [manualExpense, setManualExpense] = useState<number | string>('');
+  const expenseInput = useNumericInput();
   const [selectedDebt, setSelectedDebt] = useState<keyof Liabilities>('creditCard');
   const [clicked, setClicked] = useState<string | null>(null);
 
@@ -21,11 +22,11 @@ export default function EventActions() {
 
   const flash = (key: string) => {
     setClicked(key);
-    setTimeout(() => setClicked(null), 200);
+    setTimeout(() => setClicked(null), 2000);
   };
 
   const btnClass = (key: string, base: string) =>
-    `${base} transition-all duration-150 ${clicked === key ? 'scale-95 brightness-90' : ''}`;
+    `${base} transition-all duration-150 ${clicked === key ? 'scale-95 brightness-90 pointer-events-none' : ''}`;
 
   const debtNames: Record<keyof Liabilities, string> = {
     homeMortgage: 'Hipoteca de casa',
@@ -56,8 +57,11 @@ export default function EventActions() {
 
   const handleManualExpense = (e: React.FormEvent) => {
     e.preventDefault();
-    const amount = Number(manualExpense);
-    if (amount > 0) { flash('expense'); updateCash(-amount, 'Gasto / Doodad'); setManualExpense(''); }
+    if (expenseInput.numeric > 0) {
+      flash('expense');
+      updateCash(-expenseInput.numeric, 'Gasto / Doodad');
+      expenseInput.reset();
+    }
   };
 
   const handleTakeLoan = () => {
@@ -115,11 +119,10 @@ export default function EventActions() {
           {/* Doodads */}
           <form onSubmit={handleManualExpense} className="flex gap-2 p-3 bg-red-50 rounded-lg border border-red-100">
             <input 
-              type="number"
+              type="text"
               inputMode="numeric"
-              pattern="[0-9]*"
-              value={manualExpense}
-              onChange={(e) => setManualExpense(e.target.value)}
+              value={expenseInput.display}
+              onChange={expenseInput.onChange}
               placeholder="Gasto Doodad / Evento ($)" 
               className="flex-1 min-w-0 p-2 border border-slate-300 rounded focus:outline-none focus:border-red-400 text-slate-700 text-sm"
             />

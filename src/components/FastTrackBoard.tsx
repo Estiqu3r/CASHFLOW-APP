@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { useGame } from '../context/GameContext';
+import { useNumericInput } from '../hooks/useNumericInput';
 
 export default function FastTrackPanel() {
   const {
@@ -11,9 +12,9 @@ export default function FastTrackPanel() {
   } = useGame();
 
   const [bizName, setBizName] = useState('');
-  const [bizCost, setBizCost] = useState('');
-  const [bizCashflow, setBizCashflow] = useState('');
-  const [dreamCost, setDreamCost] = useState('');
+  const bizCostInput = useNumericInput();
+  const bizCfInput   = useNumericInput();
+  const dreamCostInput = useNumericInput();
 
   if (!state || state.currentTrack !== 'FAST_TRACK') return null;
 
@@ -27,14 +28,14 @@ export default function FastTrackPanel() {
 
   const handleBuyBusiness = (e: React.FormEvent) => {
     e.preventDefault();
-    buyFastTrackBusiness(bizName, Number(bizCost), Number(bizCashflow));
-    setBizName(''); setBizCost(''); setBizCashflow('');
+    buyFastTrackBusiness(bizName, bizCostInput.numeric, bizCfInput.numeric);
+    setBizName(''); bizCostInput.reset(); bizCfInput.reset();
   };
 
   const handleBuyDream = (e: React.FormEvent) => {
     e.preventDefault();
-    buyDream(Number(dreamCost));
-    setDreamCost('');
+    buyDream(dreamCostInput.numeric);
+    dreamCostInput.reset();
   };
 
   // ── Pantalla de victoria ──────────────────────────────────────────
@@ -123,13 +124,13 @@ export default function FastTrackPanel() {
             />
             <div className="flex gap-2">
               <input
-                type="number" required placeholder="Costo ($)"
-                value={bizCost} onChange={e => setBizCost(e.target.value)}
+                type="text" inputMode="numeric" required placeholder="Costo ($)"
+                value={bizCostInput.display} onChange={bizCostInput.onChange}
                 className="w-1/2 p-2 border rounded text-sm text-slate-700"
               />
               <input
-                type="number" required placeholder="Flujo Mensual (+ $)"
-                value={bizCashflow} onChange={e => setBizCashflow(e.target.value)}
+                type="text" inputMode="numeric" required placeholder="Flujo Mensual (+ $)"
+                value={bizCfInput.display} onChange={bizCfInput.onChange}
                 className="w-1/2 p-2 border rounded text-sm text-slate-700"
               />
             </div>
@@ -160,8 +161,8 @@ export default function FastTrackPanel() {
           </p>
           <form onSubmit={handleBuyDream} className="space-y-3">
             <input
-              type="number" required placeholder="Costo del Sueño ($)"
-              value={dreamCost} onChange={e => setDreamCost(e.target.value)}
+              type="text" inputMode="numeric" required placeholder="Costo del Sueño ($)"
+              value={dreamCostInput.display} onChange={dreamCostInput.onChange}
               className="w-full p-2 border rounded text-sm text-slate-700"
             />
             <button

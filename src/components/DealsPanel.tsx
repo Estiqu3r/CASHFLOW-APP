@@ -2,27 +2,39 @@
 
 import React, { useState } from 'react';
 import { useGame } from '../context/GameContext';
+import { useNumericInput } from '../hooks/useNumericInput';
 
 export default function DealsPanel() {
   const { state, buyAsset, sellAsset, triggerDownsized, totalExpenses, buyStock, sellStock, updateStockShares } = useGame();
 
   const [buyType, setBuyType] = useState<'realEstate' | 'business' | 'stocks'>('realEstate');
-  const [buyDownPayment, setBuyDownPayment] = useState('');
-  const [buyLiability, setBuyLiability] = useState('');
-  const [buyCashflow, setBuyCashflow] = useState('');
-  const [buySymbol, setBuySymbol] = useState('');
-  const [buyShares, setBuyShares] = useState('');
-  const [buyPricePerShare, setBuyPricePerShare] = useState('');
-  const [buyDividend, setBuyDividend] = useState('');
-
   const [sellType, setSellType] = useState<'realEstate' | 'business'>('realEstate');
-  const [sellCashReceived, setSellCashReceived] = useState('');
-  const [sellLiabilityCleared, setSellLiabilityCleared] = useState('');
-  const [sellCashflowLost, setSellCashflowLost] = useState('');
 
+  // Comprar inmueble/negocio
+  const dpInput      = useNumericInput();
+  const liabInput    = useNumericInput();
+  const cfInput      = useNumericInput(); // puede ser negativo — manejo especial abajo
+
+  // Comprar acciones
+  const [buySymbol, setBuySymbol] = useState('');
+  const sharesInput  = useNumericInput();
+  const priceInput   = useNumericInput();
+  const divInput     = useNumericInput();
+
+  // Vender inmueble/negocio
+  const sellCashInput = useNumericInput();
+  const sellLiabInput = useNumericInput();
+  const sellCfInput   = useNumericInput();
+
+  // Vender acciones
   const [selectedStockIndex, setSelectedStockIndex] = useState<number>(0);
-  const [sellPricePerShare, setSellPricePerShare] = useState('');
-  const [editShares, setEditShares] = useState('');
+  const sellPriceInput = useNumericInput();
+
+  // Modificar unidades
+  const editSharesInput = useNumericInput();
+
+  // Cashflow puede ser negativo — input especial sin formateo de miles para negativos
+  const [buyCashflow, setBuyCashflow] = useState('');
 
   const [clicked, setClicked] = useState<string | null>(null);
 
@@ -32,43 +44,47 @@ export default function DealsPanel() {
 
   const flash = (key: string) => {
     setClicked(key);
-    setTimeout(() => setClicked(null), 200);
+    setTimeout(() => setClicked(null), 2000);
   };
 
   const btnClass = (key: string, base: string) =>
-    `${base} transition-all duration-150 ${clicked === key ? 'scale-95 brightness-90' : ''}`;
+    `${base} transition-all duration-150 ${clicked === key ? 'scale-95 brightness-90 pointer-events-none' : ''}`;
+
+  const resetBuyFields = () => {
+    dpInput.reset(); liabInput.reset(); setBuyCashflow('');
+    setBuySymbol(''); sharesInput.reset(); priceInput.reset(); divInput.reset();
+  };
 
   const handleBuy = (e: React.FormEvent) => {
     e.preventDefault();
     if (buyType === 'stocks') {
       flash('buystock');
-      buyStock(buySymbol, Number(buyShares), Number(buyPricePerShare), Number(buyDividend));
-      setBuySymbol(''); setBuyShares(''); setBuyPricePerShare(''); setBuyDividend('');
+      buyStock(buySymbol, sharesInput.numeric, priceInput.numeric, divInput.numeric);
+      setBuySymbol(''); sharesInput.reset(); priceInput.reset(); divInput.reset();
     } else {
-      if (state.cashInHand < Number(buyDownPayment)) {
+      if (state.cashInHand < dpInput.numeric) {
         alert("No tienes suficiente efectivo para el Adelanto (Down Payment).");
         return;
       }
       flash('buyasset');
-      // buyCashflow puede ser negativo (flujo negativo)
-      buyAsset(Number(buyDownPayment), Number(buyLiability), Number(buyCashflow), buyType);
-      setBuyDownPayment(''); setBuyLiability(''); setBuyCashflow('');
+      buyAsset(dpInput.numeric, liabInput.numeric, Number(buyCashflow), buyType);
+      dpInput.reset(); liabInput.reset(); setBuyCashflow('');
     }
   };
 
   const handleSell = (e: React.FormEvent) => {
     e.preventDefault();
     flash('sellasset');
-    sellAsset(Number(sellCashReceived), Number(sellLiabilityCleared), Number(sellCashflowLost), sellType);
-    setSellCashReceived(''); setSellLiabilityCleared(''); setSellCashflowLost('');
+    sellAsset(sellCashInput.numeric, sellLiabInput.numeric, sellCfInput.numeric, sellType);
+    sellCashInput.reset(); sellLiabInput.reset(); sellCfInput.reset();
   };
 
   const handleSellStock = (e: React.FormEvent) => {
     e.preventDefault();
     if (stocks.length === 0) return;
     flash('sellstock');
-    sellStock(selectedStockIndex, Number(sellPricePerShare));
-    setSellPricePerShare('');
+    sellStock(selectedStockIndex, sellPriceInput.numeric);
+    sellPriceInput.reset();
     setSelectedStockIndex(0);
   };
 
@@ -76,8 +92,8 @@ export default function DealsPanel() {
     e.preventDefault();
     if (stocks.length === 0) return;
     flash('updateshares');
-    updateStockShares(selectedStockIndex, Number(editShares));
-    setEditShares('');
+    updateStockShares(selectedStockIndex, editSharesInput.numeric);
+    editSharesInput.reset();
   };
 
   const handleDownsized = () => {
@@ -99,7 +115,7 @@ export default function DealsPanel() {
           <form onSubmit={handleBuy} className="space-y-3">
             <select
               value={buyType}
-              onChange={(e: any) => { setBuyType(e.target.value); setBuyDownPayment(''); setBuyLiability(''); setBuyCashflow(''); setBuySymbol(''); setBuyShares(''); setBuyPricePerShare(''); setBuyDividend(''); }}
+              onChange={(e: any) => { setBuyType(e.target.value); resetBuyFields(); }}
               className="w-full p-2 border rounded text-sm text-slate-700 bg-white"
             >
               <option value="realEstate">Bienes Raíces</option>
@@ -113,29 +129,29 @@ export default function DealsPanel() {
                   onChange={(e) => setBuySymbol(e.target.value)}
                   className="w-full p-2 border rounded text-sm text-slate-700" />
                 <div className="flex gap-2">
-                  <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Nº Unidades" value={buyShares}
-                    onChange={(e) => setBuyShares(e.target.value)}
+                  <input type="text" inputMode="numeric" required placeholder="Nº Unidades" value={sharesInput.display}
+                    onChange={sharesInput.onChange}
                     className="w-1/2 p-2 border rounded text-sm text-slate-700" />
-                  <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Costo/Unidad ($)" value={buyPricePerShare}
-                    onChange={(e) => setBuyPricePerShare(e.target.value)}
+                  <input type="text" inputMode="numeric" required placeholder="Costo/Unidad ($)" value={priceInput.display}
+                    onChange={priceInput.onChange}
                     className="w-1/2 p-2 border rounded text-sm text-slate-700" />
                 </div>
-                <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Dividendo mensual total ($, 0 si no tiene)" value={buyDividend}
-                  onChange={(e) => setBuyDividend(e.target.value)}
+                <input type="text" inputMode="numeric" required placeholder="Dividendo mensual total ($, 0 si no tiene)" value={divInput.display}
+                  onChange={divInput.onChange}
                   className="w-full p-2 border rounded text-sm text-slate-700" />
-                {buyShares && buyPricePerShare && (
+                {sharesInput.display && priceInput.display && (
                   <p className="text-xs text-slate-500 text-right">
-                    Total: <span className="font-semibold">${(Number(buyShares) * Number(buyPricePerShare)).toLocaleString()}</span>
+                    Total: <span className="font-semibold">${(sharesInput.numeric * priceInput.numeric).toLocaleString()}</span>
                   </p>
                 )}
               </>
             ) : (
               <>
-                <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Costo / Pago Inicial ($)" value={buyDownPayment}
-                  onChange={(e) => setBuyDownPayment(e.target.value)}
+                <input type="text" inputMode="numeric" required placeholder="Costo / Pago Inicial ($)" value={dpInput.display}
+                  onChange={dpInput.onChange}
                   className="w-full p-2 border rounded text-sm text-slate-700" />
-                <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Hipoteca / Deuda ($)" value={buyLiability}
-                  onChange={(e) => setBuyLiability(e.target.value)}
+                <input type="text" inputMode="numeric" required placeholder="Hipoteca / Deuda ($)" value={liabInput.display}
+                  onChange={liabInput.onChange}
                   className="w-full p-2 border rounded text-sm text-slate-700" />
                 <input type="number" required placeholder="Flujo Mensual (puede ser negativo)" value={buyCashflow}
                   onChange={(e) => setBuyCashflow(e.target.value)}
@@ -155,20 +171,20 @@ export default function DealsPanel() {
           <h2 className="text-lg font-bold text-slate-800 mb-4 border-b pb-2">Vender Inversión</h2>
           <form onSubmit={handleSell} className="space-y-3">
             <select value={sellType}
-              onChange={(e: any) => { setSellType(e.target.value); setSellCashReceived(''); setSellLiabilityCleared(''); setSellCashflowLost(''); }}
+              onChange={(e: any) => { setSellType(e.target.value); sellCashInput.reset(); sellLiabInput.reset(); sellCfInput.reset(); }}
               className="w-full p-2 border rounded text-sm text-slate-700 bg-white"
             >
               <option value="realEstate">Bienes Raíces</option>
               <option value="business">Negocio</option>
             </select>
-            <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Efectivo Recibido ($)" value={sellCashReceived}
-              onChange={(e) => setSellCashReceived(e.target.value)}
+            <input type="text" inputMode="numeric" required placeholder="Efectivo Recibido ($)" value={sellCashInput.display}
+              onChange={sellCashInput.onChange}
               className="w-full p-2 border rounded text-sm text-slate-700" />
-            <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Hipoteca Liquidada ($)" value={sellLiabilityCleared}
-              onChange={(e) => setSellLiabilityCleared(e.target.value)}
+            <input type="text" inputMode="numeric" required placeholder="Hipoteca Liquidada ($)" value={sellLiabInput.display}
+              onChange={sellLiabInput.onChange}
               className="w-full p-2 border rounded text-sm text-slate-700" />
-            <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Flujo Perdido ($)" value={sellCashflowLost}
-              onChange={(e) => setSellCashflowLost(e.target.value)}
+            <input type="text" inputMode="numeric" required placeholder="Flujo Perdido ($)" value={sellCfInput.display}
+              onChange={sellCfInput.onChange}
               className="w-full p-2 border rounded text-sm text-slate-700" />
             <button type="submit" className={btnClass('sellasset', 'w-full bg-orange-500 text-white py-2 rounded font-medium hover:bg-orange-600')}>
               Registrar Venta
@@ -232,12 +248,12 @@ export default function DealsPanel() {
                   <option key={i} value={i}>{s.symbol} — {s.shares.toLocaleString()} u @ ${s.costPerShare.toLocaleString()}</option>
                 ))}
               </select>
-              <input type="number" inputMode="numeric" pattern="[0-9]*" required placeholder="Precio Venta por Unidad ($)" value={sellPricePerShare}
-                onChange={(e) => setSellPricePerShare(e.target.value)}
+              <input type="text" inputMode="numeric" required placeholder="Precio Venta por Unidad ($)" value={sellPriceInput.display}
+                onChange={sellPriceInput.onChange}
                 className="w-full p-2 border rounded text-sm text-slate-700" />
-              {sellPricePerShare && stocks[selectedStockIndex] && (
+              {sellPriceInput.display && stocks[selectedStockIndex] && (
                 <p className="text-xs text-slate-500 text-right">
-                  Total: <span className="font-semibold">${(stocks[selectedStockIndex].shares * Number(sellPricePerShare)).toLocaleString()}</span>
+                  Total: <span className="font-semibold">${(stocks[selectedStockIndex].shares * sellPriceInput.numeric).toLocaleString()}</span>
                 </p>
               )}
               <button type="submit" className={btnClass('sellstock', 'w-full bg-orange-500 text-white py-2 rounded font-medium hover:bg-orange-600')}>
@@ -265,8 +281,8 @@ export default function DealsPanel() {
               {stocks[selectedStockIndex] && (
                 <p className="text-xs text-slate-500">Actual: <span className="font-semibold">{stocks[selectedStockIndex].shares.toLocaleString()}</span></p>
               )}
-              <input type="number" inputMode="numeric" pattern="[0-9]*" required min="0" placeholder="Nueva cantidad" value={editShares}
-                onChange={(e) => setEditShares(e.target.value)}
+              <input type="text" inputMode="numeric" required placeholder="Nueva cantidad" value={editSharesInput.display}
+                onChange={editSharesInput.onChange}
                 className="w-full p-2 border rounded text-sm text-slate-700" />
               <p className="text-xs text-slate-400">* 0 = eliminar posición</p>
               <button type="submit" className={btnClass('updateshares', 'w-full bg-slate-700 text-white py-2 rounded font-medium hover:bg-slate-800')}>

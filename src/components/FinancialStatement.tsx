@@ -20,7 +20,7 @@ export default function FinancialStatement() {
   const handlePaycheck = () => {
     setPaycheckClicked(true);
     updateCash(monthlyCashflow, 'Día de Pago');
-    setTimeout(() => setPaycheckClicked(false), 300);
+    setTimeout(() => setPaycheckClicked(false), 2000);
   };
 
   const openAdjust = () => {
@@ -92,8 +92,9 @@ export default function FinancialStatement() {
         </div>
         <button
           onClick={handlePaycheck}
+          disabled={paycheckClicked}
           className={`w-full font-bold py-3 px-4 rounded-lg flex justify-between items-center transition-all duration-150
-            ${paycheckClicked ? 'scale-95 brightness-90 bg-blue-500' : 'bg-blue-600 hover:bg-blue-700'}
+            ${paycheckClicked ? 'scale-95 brightness-90 bg-blue-500 pointer-events-none' : 'bg-blue-600 hover:bg-blue-700'}
           `}
         >
           <span>💰 Pasar por "Día de Pago"</span>
